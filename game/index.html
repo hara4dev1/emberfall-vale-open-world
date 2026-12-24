@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Vale — an open-world errand</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #87b7d9;
+    font-family: Georgia, "Times New Roman", serif; color: #fff8e7; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #game:active { cursor: grabbing; }
+  .panel { position: fixed; background: rgba(38, 28, 18, .72); border: 2px solid rgba(255, 214, 140, .75);
+    border-radius: 12px; padding: 10px 14px; box-shadow: 0 4px 18px rgba(0,0,0,.35); backdrop-filter: blur(2px); }
+  #vitals { top: 14px; left: 14px; min-width: 230px; }
+  #vitals h1 { margin: 0 0 6px; font-size: 21px; letter-spacing: .04em; color: #ffd98c; }
+  .barRow { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
+  .barRow span { width: 58px; }
+  .bar { flex: 1; height: 11px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.5); border-radius: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; transition: width .15s; }
+  #healthFill { background: linear-gradient(90deg, #e4572e, #f2a03d); }
+  #staminaFill { background: linear-gradient(90deg, #57a773, #b7e4a8); }
+  #purse { margin-top: 6px; font-size: 15px; }
+  #quest { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; max-width: 520px; }
+  #questTitle { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: #ffd98c; }
+  #questText { font-size: 19px; margin: 2px 0; }
+  #questHint { font-size: 14px; opacity: .92; }
+  #mapBox { top: 14px; right: 14px; padding: 8px; text-align: center; }
+  #minimap { display: block; border-radius: 8px; }
+  #mapBox div { font-size: 12px; margin-top: 4px; letter-spacing: .08em; }
+  #controls { left: 14px; bottom: 14px; font-size: 13.5px; line-height: 1.55; }
+  #controls b { color: #ffd98c; }
+  #telemetry { right: 14px; bottom: 14px; text-align: right; font-size: 15px; line-height: 1.5; min-width: 190px; }
+  #prompt { left: 50%; bottom: 118px; transform: translateX(-50%); font-size: 18px; display: none; }
+  #toast { left: 50%; top: 128px; transform: translateX(-50%); font-size: 20px; display: none; color: #ffe9b0; }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(24, 18, 10, .38); z-index: 5; }
+  .card { background: rgba(43, 30, 17, .92); border: 3px solid #ffd98c; border-radius: 18px;
+    padding: 30px 44px; text-align: center; max-width: 680px; box-shadow: 0 12px 44px rgba(0,0,0,.5); }
+  .card h2 { margin: 0 0 8px; font-size: 46px; color: #ffd98c; letter-spacing: .03em; }
+  .card p { font-size: 18px; line-height: 1.55; margin: 8px 0; }
+  .card .keys { font-size: 15px; opacity: .94; }
+  .card button { font: inherit; font-size: 20px; margin-top: 14px; padding: 10px 30px; border-radius: 999px;
+    border: 2px solid #ffd98c; background: #b5521f; color: #fff8e7; cursor: pointer; }
+  .card button:hover { background: #d16426; }
+  #bigMapCard { padding: 18px 22px; }
+  #bigMapCard h2 { font-size: 30px; }
+  #bigmap { display: block; border-radius: 10px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Emberfall Vale: explore an open valley on foot or by wind-cart, follow roads between landmarks and finish the festival errands"></canvas>
+
+<section class="panel" id="vitals" aria-label="Traveller">
+  <h1>Emberfall Vale</h1>
+  <div class="barRow"><span>Health</span><div class="bar"><i id="healthFill" style="width:100%"></i></div><b id="healthNum">100</b></div>
+  <div class="barRow"><span>Stamina</span><div class="bar"><i id="staminaFill" style="width:100%"></i></div><b id="staminaNum">100</b></div>
+  <div id="purse">Coins <b id="coins">0</b> &nbsp;·&nbsp; Sunpetals <b id="petals">0 / 30</b></div>
+</section>
+
+<section class="panel" id="quest" aria-label="Current task">
+  <div id="questTitle">Festival errand 1 of 6</div>
+  <div id="questText">Speak with Elder Maren in Bramblewick</div>
+  <div id="questHint">Follow the golden route markers · 0 m</div>
+</section>
+
+<section class="panel" id="mapBox" aria-label="Map of the vale">
+  <canvas id="minimap" width="216" height="216"></canvas>
+  <div>EMBERFALL VALE · N ↑ · M = big map</div>
+</section>
+
+<section class="panel" id="controls">
+  <b>W A S D</b> walk · <b>Shift</b> sprint · <b>Space</b> jump<br>
+  <b>E</b> ride / leave the wind-cart · drag mouse to look<br>
+  <b>M</b> map · <b>P</b> pause · <b>R</b> restart
+</section>
+
+<section class="panel" id="telemetry">
+  <div id="compass">Facing N</div>
+  <div id="speed">On foot · 0 km/h</div>
+  <div id="coords">Vale 1300, 2050</div>
+  <div id="clock">Day 1 · 09:00</div>
+</section>
+
+<div class="panel" id="prompt"></div>
+<div class="panel" id="toast"></div>
+
+<div class="overlay" id="titleScreen">
+  <div class="card">
+    <h2>Emberfall Vale</h2>
+    <p>The Ember Festival begins at dusk, and six errands stand between
+       Bramblewick and the lighting of the great beacon. Cross the whole vale —
+       on foot along the old roads, or by wind-cart — from lighthouse to castle ruin.</p>
+    <p class="keys"><b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> ride the cart ·
+       drag the mouse to look around · <b>M</b> map</p>
+    <button id="startBtn">Begin the errands (Enter)</button>
+  </div>
+</div>
+
+<div class="overlay" id="mapScreen">
+  <div class="card" id="bigMapCard">
+    <h2>Map of Emberfall Vale</h2>
+    <canvas id="bigmap" width="640" height="640"></canvas>
+    <p class="keys">Golden dashed line = your route · press <b>M</b> or click to close</p>
+  </div>
+</div>
+
+<div class="overlay" id="endScreen">
+  <div class="card">
+    <h2>The Beacon Is Lit!</h2>
+    <p id="endText">Every errand is done and Emberfall Vale glows for the festival.</p>
+    <p id="endStats"></p>
+    <button id="againBtn">Walk the vale again (R)</button>
+  </div>
+</div>
+
+<div class="overlay" id="pauseScreen">
+  <div class="card"><h2>Paused</h2><p>The vale waits for you.</p>
+  <button id="resumeBtn">Keep walking (P)</button></div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
